@@ -3,27 +3,25 @@
 
 <head>
   <title>Wire-Pod</title>
-  <!-- Meta Apple tags for a PWA like experience. -->
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#1e1e1e">
   <link rel="stylesheet" type="text/css" href="css/style.css" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <link rel="stylesheet" type="text/css" href="/fontawesome/css/fa-solid.min.css" />
-  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
-  <meta http-equiv="Pragma" content="no-cache">
-  <meta http-equiv="Expires" content="Thu, 01 Jan 1970 00:00:00 GMT">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://kit.fontawesome.com/8cdc8cbed9.js" crossorigin="anonymous"></script>
 </head>
 
 <body>
   <div id="outer">
     <div id="content" class="">
       <h1>Wire-Pod</h1>
-      
+      <hr />
+
       <div class="main-nav-parent">
         <!--WP settings-->
         <div class="main-nav-child">
           <a href="setup.html"><i class="fa-solid fa-gear"></i><br />Server Settings</a>
+        </div>
+        <!--Bot Settings-->
+        <div class="main-nav-child">
+          <a href="/sdkapp"><i class="fa solid fa-toolbox"></i><br />Bot Settings</a>
         </div>
         <!--Bot Setup-->
         <div class="main-nav-child">
@@ -42,19 +40,14 @@
         </div>
         <!--Version-->
         <div class="main-nav-child">
-          <a href="#" onclick="showVersion(); return false;"><i class="fa-solid fa-code-compare" id="icon-Version"
-              name="icon"></i><br />Version Info</a>
+          <a href="#" onclick="showVersion(); return false;"><i class="fa-solid fa-code-compare" id="icon-Version" name="icon"></i><br />Version Info</a>
         </div>
-        <!--UI Customizer-->
         <div class="main-nav-child">
-          <a href="#" onclick="showUICustomizer(); return false;"><i class="fa-solid fa-pen-nib" id="icon-Customizer"
-              name="icon"></i><br />UI Settings</a>
+          <a href="#" onclick="hacerMates(); return false;"><i class="fa-solid fa-calculator" id="icon-Mates" name="icon"></i><br />Matematicas</a>
         </div>
       </div>
       <hr />
-      <!-- active bots -->
-      <div id="botStats"></div>
-      <hr />
+
       <div id="section-intents" style="display: none">
         <h2 id="foldable-add" onclick="toggleSection('content-add', 'content-edit')">
           <span>+</span>
@@ -62,8 +55,9 @@
         </h2>
         <div class="content" id="content-add">
           <p>
-            For more details, see
-            <a href="https://github.com/kercre123/wire-pod/wiki/Custom-Intents" target="_blank">the Custom Intents page of the wiki</a>
+            It is recommended you read
+            <a href="https://github.com/kercre123/wire-pod/wiki/Things-to-Know#web-interface" target="_blank">the
+              wiki</a>
           </p>
           <div id="addIntentStatus"></div>
           <form id="intentAddForm">
@@ -82,10 +76,8 @@
             <label for="execAdd">Path to script/program to execute after sending intent (not
               required):</label>
             <input type="text" name="execAdd" id="execAdd" /><br />
-            <label for="execAdd">Arguments for script/program (seperated by ,) (not required):</label>
+            <label for="execAdd">Arguments for program (seperated by ,) (not required)</label>
             <input type="text" name="execAddArgs" id="execAddArgs" size="50" /><br />
-            <label for="luaAdd">Lua code to run (not required):</label>
-            <textarea id="luaAdd"></textarea>
           </form>
           <div>
             <button onclick="sendIntentAdd()">Add intent</button>
@@ -114,9 +106,15 @@
         </div>
       </div>
 
+      <div id="section-mates" style="display: none">
+        <h2>Matematicas</h2>
+        <hr class="small-hr">
+        <div id="matesContainer"></div>
+        <hr />
+      </div>
+
       <div id="section-botauth" style="display: none">
         <h2>Authentication</h2>
-        <small class="desc" id="bleDesc" style="display: none;">Can be used with any bot in any state, including dev.</small>
         <hr class="small-hr">
         <div>
           <div id="disconnectButton"></div>
@@ -124,7 +122,6 @@
         <div>
           <div id="botAuth"></div>
         </div>
-        <div id="oskrSection" style="display: none;">
         <hr />
         <div>
           <h3>Configure an OSKR/dev-unlocked robot</h3>
@@ -133,24 +130,17 @@
           <div id="oskrSetupProgress"></div>
           <div id="oskrSetup">
             <p><b>If you have an OSKR/dev-unlocked bot;</b> enter the bot's IP
-              address, then click "Set up bot". wire-pod will try the standard
-              dev SSH key first and ask for your bot's key if that doesn't work.
-              After that, use the above section to finish setting up your bot.</p>
+              address and upload the bot's SSH key here, then click "Set up
+              bot". After that, use the above section to finish setting up
+              your bot.</p>
             <hr class="small-hr">
             <input class="tinput" type="text" id="sshIp" name="sshIp" placeholder="Bot IP address" /><br />
-            <div id="sshKeyEntry" style="display: none;">
-              <small class="desc">Upload the bot's SSH key:</small><br />
-              <input type="file" id="sshKeyFile" name="sshKeyFile" /><br />
-            </div>
+            <input type="file" id="sshKeyFile" name="sshKeyFile" /><br />
             <hr class="small-hr">
             <button onclick="doSSHSetup()">Set up bot</button>
           </div>
         </div>
-        </div>
         <hr />
-        <div id="legacySetup" style="display: none;">
-          <button class="small-button" onclick="useLegacySetup()">Legacy setup</button>
-        </div>
       </div>
 
       <div id="section-log" style="display: none">
@@ -165,50 +155,53 @@
           </div>
         </div>
         <textarea id="botTranscriptedTextArea" rows="7" cols="50">
-          loading log...
-        </textarea>
+         loading log...
+      </textarea>
         <hr class="log-hr" />
+      </div>
+
+      <div id="section-language" style="display: none">
+        <h2>STT Language</h2>
+        <div id="languageStatus"></div>
+        <div id="languageSelectionDiv">
+          <div>
+            <select name="languageSelection" id="languageSelection">
+              <option value="en-US">English (US)</option>
+              <option value="it-IT">Italian (IT)</option>
+              <option value="es-ES">Spanish (ES)</option>
+              <option value="fr-FR">French (FR)</option>
+              <option value="de-DE">German (DE)</option>
+              <option value="pt-BR">Portuguese (BR)</option>
+              <option value="pl-PL">Polish (PL)</option>
+              <option value="tr-TR">Turkish (TR)</option>
+              <option value="zh-CN">Chinese (CN)</option>
+              <option value="ru-RU">Russian (RU)</option>
+            </select>
+          </div>
+          <div>
+            <button onclick="setSTTLanguage()" type="submit">
+              Set Language
+            </button>
+          </div>
+        </div>
+        <hr />
       </div>
 
       <div id="section-version" style="display: none">
         <h2>Version</h2>
         <hr class="small-hr">
         <div id="versionDiv">
-          <button onclick="checkUpdate()">
+          <button onclick="checkUpdate()" type="submit">
             Check For Update
           </button>
           <hr class="small-hr">
           <p id="cVersion"></p>
-          <small class="desc" style="display: none;" id="cCommit"></small>
           <p id="aUpdate"></p>
           <a id="updateGuideLink" style="display: none" target="_blank"
             href="https://github.com/kercre123/wire-pod/wiki/Things-to-Know#updating-wire-pod">Update Guide</a>
         </div>
         <hr />
       </div>
-
-      <div id="section-uicustomizer" style="display: none">
-        <h2>UI Customizer</h2>
-        <hr class="small-hr">
-        <p>Accent Color</p>
-        <select onchange="setUIColor()" id="accent-color-choose">
-          <option value="teal" selected="selected">Teal (default)</option>
-          <option value="orange">Orange</option>
-          <option value="yellow">Yellow</option>
-          <option value="lime">Lime</option>
-          <option value="sapphire">Sapphire</option>
-          <option value="purple">Purple</option>
-          <option value="green">Green</option>
-        </select>
-        <hr class="small-hr">
-        <p>Body Font</p>
-        <select onchange="setUIFont()" id="body-font-choose">
-          <option style="font-family: 'DroidSans';" value="droidsans" selected="selected">Droid Sans (default)</option>
-          <option style="font-family: 'IBMVGA';" value="ibmvga">IBM VGA 8x16 (retro)</option>
-        </select>
-        <hr />
-      </div>
-
     </div>
   </div>
 </body>
@@ -216,16 +209,12 @@
 <script src="./js/main.js"></script>
 <script src="./js/ble.js"></script>
 <script src="./js/ssh.js"></script>
-<script src="./js/ui.js"></script>
-<script src="./sdkapp/js/common.js"></script>
-<script src="./js/botstatus.js"></script>
 <!-- <script src="./sdkapp/js/main.js"></script> -->
 <script>
   checkInited();
   updateIntentSelection("editSelect");
   updateIntentSelection("deleteSelect");
   createIntentSelect("intentAddSelect");
-  processBotStats();
 </script>
 
 </html>

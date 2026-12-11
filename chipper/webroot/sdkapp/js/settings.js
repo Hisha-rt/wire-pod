@@ -9,10 +9,7 @@ function updateColor(id) {
   l_id = id.replace("section", "icon");
   let elements = document.getElementsByName("icon");
   for (var i = 0; i < elements.length; i++) {
-    elements[i].style.color = bgColorAlt;
+    document.getElementById(elements[i].id).style.color = bgColorAlt;
   }
-  var icon = document.getElementById(l_id);
-  if (icon) {
-    icon.style.color = fgColor;
-  }
+  document.getElementById(l_id).style.color = fgColor;
 }

@@ -1,548 +1,494 @@
-const vectorEpodSetup = "https://wp.pvic.xyz";
-let authEl = document.getElementById("botAuth");
-let statusP = document.createElement("p");
-let OTAUpdating = false;
-let scanFailures = 0;
-const maxScanFailures = 3;
+const vectorEpodSetup = "https://wpsetup.keriganc.com";
 
-const externalSetup = document.createElement("a");
+var authEl = document.getElementById("botAuth");
+var statusP = document.createElement("p");
+var externalSetup = document.createElement("a");
+var OTAUpdating = false;
 externalSetup.href = vectorEpodSetup;
 externalSetup.innerHTML = vectorEpodSetup;
 
 function showBotAuth() {
   GetLog = false;
-  toggleSections("section-botauth", "icon-BotAuth");
+  document.getElementById("section-intents").style.display = "none";
+  document.getElementById("section-language").style.display = "none";
+  document.getElementById("section-log").style.display = "none";
+  document.getElementById("section-botauth").style.display = "block";
+  updateColor("icon-BotAuth");
   checkBLECapability();
 }
 
-function toggleSections(showSection, icon) {
-  const sections = ["section-intents", "section-log", "section-botauth", "section-version", "section-uicustomizer"];
-  sections.forEach((section) => (document.getElementById(section).style.display = "none"));
-  document.getElementById(showSection).style.display = "block";
-  updateColor(icon);
-}
-
-function setBLEUsable(usable) {
-  document.getElementById("bleDesc").style.display = usable ? "" : "none";
-  document.getElementById("oskrSection").style.display = usable ? "none" : "block";
-  document.getElementById("legacySetup").style.display = usable ? "block" : "none";
-}
-
-function useLegacySetup() {
-  OTAUpdating = false;
-  document.getElementById("disconnectButton").innerHTML = "";
-  setBLEUsable(false);
-  showExternalSetupInstructions("");
-  fetch("/api-ble/stop_ota").catch(() => {}).then(() => fetch("/api-ble/disconnect")).catch(() => {});
-}
-
 function checkBLECapability() {
+  document.getElementById("disconnectButton").innerHTML = "";
   updateAuthel("Checking if wire-pod can use BLE directly...");
   fetch("/api-ble/init")
     .then((response) => response.text())
     .then((response) => {
       if (response.includes("success")) {
-        setBLEUsable(true);
-        beginBLESetup();
+        BeginBLESetup();
       } else {
-        setBLEUsable(false);
-        showExternalSetupInstructions(response);
+        authEl.innerHTML = "";
+        m1 = document.createElement("p");
+        m2 = document.createElement("a");
+        m3 = document.createElement("small");
+        m1.innerHTML =
+          "Head to the following site on any device with Bluetooth support to set up your Vector.";
+        m2.text = vectorEpodSetup;
+        m2.href = vectorEpodSetup;
+        m2.target = "_blank";
+        m3.innerHTML =
+          "Note: with OSKR/dev robots, it might give a warning about firmware. This can be ignored.";
+        m3.className = "desc"
+        authEl.appendChild(m1);
+        //authEl.appendChild(document.createElement("br"))
+        authEl.appendChild(m2);
+        authEl.appendChild(document.createElement("br"));
+        authEl.appendChild(m3);
       }
-    }).catch(() => {
-      setBLEUsable(false);
-      showExternalSetupInstructions("");
     });
 }
 
-function showExternalSetupInstructions(reason = "") {
-  authEl.innerHTML = `
-    <p>Head to the following site on any device with Bluetooth support to set up your Vector.</p>
-    <a href="${vectorEpodSetup}" target="_blank">${vectorEpodSetup}</a>
-    <br>
-    <small class="desc">Note: with OSKR/dev robots, it might give a warning about firmware. This can be ignored.</small>
-  `;
-  if (reason.includes("turned off")) {
-    const p = document.createElement("p");
-    p.textContent = "Bluetooth is turned off on this machine. Turn it on and retry to set up Vector directly from wire-pod.";
-    authEl.prepend(p);
-  }
-  const retry = document.createElement("button");
-  retry.className = "small-button";
-  retry.textContent = "Retry BLE";
-  retry.onclick = checkBLECapability;
-  authEl.appendChild(document.createElement("br"));
-  authEl.appendChild(retry);
-}
-
-function beginBLESetup() {
-  authEl.innerHTML = `
-    <p>1. Place Vector on the charger.</p>
-    <p>2. Double press the button. A key should appear on screen.</p>
-    <p>3. Click 'Begin Scanning' and pair with your Vector.</p>
-    <button onclick="scanRobots(false)">Begin Scanning</button>
-  `;
-}
-
-function reInitBLE() {
-  return fetch("/api-ble/disconnect")
-    .catch(() => {})
-    .then(() => fetch("/api-ble/init"))
-    .then((response) => response.text())
-    .catch(() => "")
-    .then((response) => {
-      if (response.includes("success")) {
-        return;
-      }
-      setBLEUsable(false);
-      showExternalSetupInstructions(response);
-      return new Promise(() => {});
-    });
-}
-
-function scanRobots(returning) {
-  const disconnectButtonDiv = document.getElementById("disconnectButton");
-  disconnectButtonDiv.innerHTML = `
-    <button class="small-button" onclick="disconnect()">Disconnect</button>
-  `;
-  updateAuthel("Scanning...");
-  fetch("/api-ble/scan", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" } })
-    .then((response) => response.json())
-    .then((parsed) => {
-      scanFailures = 0;
-      const buttonsDiv = document.createElement("div");
-      parsed.forEach((robot) => {
-        const button = document.createElement("button");
-        button.textContent = robot.name;
-        button.onclick = () => connectRobot(robot.id);
-        buttonsDiv.appendChild(button);
-      });
-
-      const rescanButton = document.createElement("button");
-      rescanButton.className = "small-button";
-      rescanButton.textContent = "Re-scan";
-      rescanButton.onclick = () => {
-        updateAuthel("Reiniting BLE then scanning...");
-        reInitBLE().then(() => scanRobots(false));
-      };
-
-      if (parsed.length === 0) {
-        updateAuthel("No robots found. Make sure Vector is showing a key on his screen, then re-scan.");
-      } else if (returning) {
-        updateAuthel("Incorrect PIN was entered. Click on the robot you would like to pair with.");
-      } else {
-        updateAuthel("Click on the robot you would like to pair with.");
-      }
-      authEl.appendChild(buttonsDiv);
-      authEl.appendChild(rescanButton);
-    }).catch(() => {
-      scanFailures++;
-      if (scanFailures >= maxScanFailures) {
-        scanFailures = 0;
-        showBLEError("Scanning failed several times. Make sure Bluetooth is on and working on the wire-pod machine.");
-        return;
-      }
-      updateAuthel("Error scanning. Reiniting BLE then scanning...");
-      reInitBLE().then(() => scanRobots(false));
-    });
-}
-
-function showBLEError(msg) {
-  updateAuthel(msg);
-  const retry = document.createElement("button");
-  retry.textContent = "Start over";
-  retry.onclick = () => {
-    updateAuthel("Starting Bluetooth...");
-    reInitBLE().then(() => checkBLECapability());
+function BeginBLESetup() {
+  authEl.innerHTML = "";
+  m1 = document.createElement("p");
+  m1.innerHTML = "1. Place Vector on the charger.";
+  m2 = document.createElement("p");
+  m2.innerHTML = "2. Double press the button. A key should appear on screen.";
+  m3 = document.createElement("p");
+  m3.innerHTML = "3. Click 'Begin Scanning' and pair with your Vector.";
+  button = document.createElement("button");
+  button.innerHTML = "Begin Scanning";
+  button.onclick = function () {
+    ScanRobots(false);
   };
-  authEl.appendChild(retry);
+  authEl.appendChild(m1);
+  authEl.appendChild(m2);
+  authEl.appendChild(m3);
+  authEl.appendChild(button);
 }
 
-function disconnect() {
-  authEl.innerHTML = "Disconnecting...";
-  OTAUpdating = false;
-  fetch("/api-ble/stop_ota").then(() => fetch("/api-ble/disconnect").then(() => checkBLECapability())).catch(() => checkBLECapability());
+function ReInitBLE() {
+  fetch("/api-ble/disconnect").then(() => fetch("/api-ble/init"));
 }
 
-function connectRobot(id) {
+function ScanRobots(returning) {
+  disconnectButtonDiv = document.getElementById("disconnectButton");
+  disconnectButtonDiv.innerHTML = "";
+  disconnectButton = document.createElement("button");
+  disconnectButton.onclick = function () {
+    Disconnect();
+  };
+  disconnectButton.innerHTML = "Disconnect";
+  disconnectButtonDiv.appendChild(disconnectButton);
+  authEl.innerHTML = "";
+  statusDiv = document.createElement("div");
+  buttonsDiv = document.createElement("div");
+  buttonsDiv.class = "center";
+  statusDiv.class = "center";
+  if (returning) {
+    incorrectPin = document.createElement("p");
+    incorrectPin.innerHTML = "Incorrect PIN was entered, scanning again...";
+    statusDiv.appendChild(incorrectPin);
+  }
+  scanNotice = document.createElement("small");
+  scanNotice.innerHTML = "Scanning...";
+  statusDiv.appendChild(scanNotice);
+  authEl.appendChild(statusDiv);
+  var xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api-ble/scan");
+  xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+  xhr.send();
+  xhr.onload = function () {
+    response = xhr.response;
+    console.log(response);
+    parsed = JSON.parse(response);
+    buttonsDiv.innerHTML = "";
+    authEl.innerHTML = "";
+    for (var i = 0; i < parsed.length; i++) {
+      button = document.createElement("button");
+      id = parsed[i]["id"];
+      button.innerHTML = parsed[i]["name"];
+      button.onclick = function () {
+        ConnectRobot(id);
+      };
+      buttonsDiv.appendChild(button);
+    }
+    rescanB = document.createElement("button");
+    rescanB.innerHTML = "Re-scan";
+    rescanB.onclick = function () {
+      updateAuthel("Reiniting BLE then scanning...");
+      fetch("/api-ble/disconnect").then(() =>
+        fetch("/api-ble/init").then(() => ScanRobots(false))
+      );
+    };
+    updateAuthel("Click on the robot you would like to pair with.");
+    authEl.appendChild(rescanB);
+    authEl.appendChild(buttonsDiv);
+  };
+}
+
+function Disconnect() {
+  disconnectButtonDiv = document.getElementById("disconnectButton");
+  disconnectButtonDiv.innerHTML = "";
+  authEl.innerHTML = "";
+  statusP.innerHTML = "Disconnecting...";
+  authEl.appendChild(statusP);
+  if (OTAUpdating) {
+    OTAUpdating = false;
+    fetch("/api-ble/stop_ota").then(() =>
+      setTimeout(function () {
+        fetch("/api-ble/disconnect").then(() => {
+          setTimeout(function () {
+            checkBLECapability();
+          }, 2000);
+        });
+      }, 1000)
+    );
+  } else {
+    fetch("/api-ble/disconnect").then(() => {
+      setTimeout(function () {
+        checkBLECapability();
+      }, 2000);
+    });
+  }
+}
+
+function ConnectRobot(id) {
   updateAuthel("Connecting to robot...");
-  fetch(`/api-ble/connect?id=${id}`)
+  fetch("/api-ble/connect?id=" + id)
     .then((response) => response.text())
     .then((response) => {
       if (response.includes("success")) {
-        createPinEntry();
+        CreatePinEntry();
+        return;
       } else {
-        alert("Error connecting. BLE will be reset and this will return to the first screen of setup.");
-        updateAuthel("Resetting BLE...");
-        setTimeout(checkBLECapability, 3000);
+        alert(
+          "There was an error connecting. WirePod will restart and this will return to the first screen of setup."
+        );
+        updateAuthel("Waiting for WirePod to restart...");
+        setTimeout(function () {
+          checkBLECapability();
+        }, 3000);
       }
-    }).catch(() => {
-      alert("Error connecting. BLE will be reset and this will return to the first screen of setup.");
-      updateAuthel("Resetting BLE...");
-      setTimeout(checkBLECapability, 3000);
-    })
-}
-
-function createPinEntry() {
-  authEl.innerHTML = `
-    <p>Enter the pin shown on Vector's screen.</p>
-    <input type="text" id="pinEntry" class="pin-input" placeholder="PIN" maxlength="6" inputmode="numeric" autocomplete="off">
-    <br>
-    <button onclick="sendPin()">Send PIN</button>
-  `;
-}
-
-function sendPin() {
-  const pin = document.getElementById("pinEntry").value;
-  updateAuthel("Sending PIN...");
-  fetch("/api-ble/send_pin?pin=" + encodeURIComponent(pin))
-    .then((response) => response.text())
-    .then((response) => {
-      if (response.includes("incorrect pin") || response.includes("length of pin")) {
-        updateAuthel("Wrong PIN... Reiniting BLE then scanning...");
-        reInitBLE().then(() => scanRobots(true));
-      } else {
-        wifiCheck();
-      }
-    }).catch(() => {
-      updateAuthel("Error sending PIN... Reiniting BLE then scanning...");
-      reInitBLE().then(() => scanRobots(true));
     });
 }
 
-function wifiCheck() {
+function validateInput(input) {
+  return input.value.length <= 6 && /^\d+$/.test(input.value);
+}
+
+function CreatePinEntry() {
+  authEl.innerHTML = "";
+  statusDiv = document.createElement("div");
+  statusP.innerHTML = "Enter the pin shown on Vector's screen.";
+  statusDiv.appendChild(statusP);
+  authEl.appendChild(statusDiv);
+  pinEntry = document.createElement("input");
+  pinEntry.type = "text";
+  pinEntry.id = "pinEntry";
+  pinEntry.name = "pinEntry";
+  pinEntry.placeholder = "Enter PIN here";
+  pinEntry.setAttribute("type", "text");
+  pinEntry.setAttribute("maxlength", "6");
+  pinEntry.setAttribute("oninput", function () {
+    validateInput(this);
+  });
+  button = document.createElement("button");
+  button.onclick = function () {
+    SendPin();
+  };
+  button.innerHTML = "Send PIN";
+  authEl.appendChild(pinEntry);
+  authEl.appendChild(document.createElement("br"));
+  authEl.appendChild(button);
+  return;
+}
+
+function SendPin() {
+  pin = document.getElementById("pinEntry").value;
+  updateAuthel("Sending PIN...");
+  fetch("/api-ble/send_pin?pin=" + pin)
+    .then((response) => response.text())
+    .then((response) => {
+      console.log(response);
+      if (
+        response.includes("incorrect pin") ||
+        response.includes("length of pin")
+      ) {
+        updateAuthel("Wrong PIN... Reiniting BLE then scanning...");
+        fetch("/api-ble/disconnect").then(() =>
+          fetch("/api-ble/init").then(() => ScanRobots(true))
+        );
+      } else {
+        WifiCheck();
+      }
+      return;
+    });
+}
+
+function WifiCheck() {
   fetch("/api-ble/get_wifi_status")
     .then((response) => response.text())
     .then((response) => {
-      if (response === "1") {
-        whatToDo();
+      console.log(response);
+      if (response == "1") {
+        WhatToDo();
       } else {
-        scanWifi();
+        ScanWifi();
       }
-    }).catch(() => {
-      updateAuthel("Error checking Wi-Fi status... Reiniting BLE then scanning...");
-      reInitBLE().then(() => scanRobots(true));
-    });
-}
-
-let wifiNetworks = [];
-
-function scanWifi() {
-  updateAuthel("Scanning for Wi-Fi networks...");
-  fetch("/api-ble/scan_wifi")
-    .then((response) => response.json())
-    .then((networks) => {
-      const seen = new Set();
-      wifiNetworks = networks.filter((n) => {
-        if (!n.ssid || seen.has(n.ssid)) {
-          return false;
-        }
-        seen.add(n.ssid);
-        return true;
-      });
-      showWifiForm("");
-    }).catch(() => {
-      updateAuthel("Error scanning Wi-Fi networks... Reiniting BLE then scanning...");
-      reInitBLE().then(() => scanRobots(true));
-    });
-}
-
-function showWifiForm(selectedSsid) {
-  if (wifiNetworks.length === 0) {
-    updateAuthel("No Wi-Fi networks found.");
-  } else {
-    updateAuthel("Select a Wi-Fi network to connect Vector to.");
-  }
-  const select = document.createElement("select");
-  wifiNetworks.forEach((network, i) => {
-    const opt = document.createElement("option");
-    opt.value = i;
-    opt.textContent = network.ssid + (network.authtype === 0 ? " (open)" : "");
-    if (network.ssid === selectedSsid) {
-      opt.selected = true;
-    }
-    select.appendChild(opt);
-  });
-  const pass = document.createElement("input");
-  pass.type = "text";
-  pass.id = "passEntry";
-  pass.placeholder = "Password";
-  const connectButton = document.createElement("button");
-  connectButton.textContent = "Connect to Wi-Fi";
-  const rescan = document.createElement("button");
-  rescan.className = "small-button";
-  rescan.textContent = "Scan Again";
-  rescan.onclick = scanWifi;
-
-  const syncPass = () => {
-    const network = wifiNetworks[select.value];
-    pass.style.display = network && network.authtype === 0 ? "none" : "";
-  };
-  select.onchange = syncPass;
-  syncPass();
-  connectButton.onclick = () => {
-    const network = wifiNetworks[select.value];
-    if (!network) {
       return;
-    }
-    connectWifi(network.ssid, network.authtype, network.authtype === 0 ? "" : pass.value);
-  };
-
-  if (wifiNetworks.length > 0) {
-    authEl.appendChild(select);
-    authEl.appendChild(document.createElement("br"));
-    authEl.appendChild(pass);
-    authEl.appendChild(document.createElement("br"));
-    authEl.appendChild(connectButton);
-    authEl.appendChild(document.createElement("br"));
-  }
-  authEl.appendChild(rescan);
+    });
 }
 
-function connectWifi(ssid, authtype, password) {
-  updateAuthel("Connecting Vector to Wi-Fi...");
-  fetch(`/api-ble/connect_wifi?ssid=${encodeURIComponent(ssid)}&password=${encodeURIComponent(password)}&authType=${encodeURIComponent(authtype)}`)
+function ScanWifi() {
+  authEl.innerHTML = "";
+  statusP.innerHTML = "Scanning for Wi-Fi networks...";
+  authEl.appendChild(statusP);
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/api-ble/scan_wifi", true);
+  xhr.onreadystatechange = function () {
+    if (this.readyState === XMLHttpRequest.DONE && this.status === 200) {
+      authEl.innerHTML = "";
+      updateAuthel("Select a Wi-Fi network to connect Vector to.");
+      // create scan again button
+      var scanAgain = document.createElement("button");
+      scanAgain.innerHTML = "Scan Again";
+      scanAgain.onclick = function () {
+        ScanWifi();
+      };
+      authEl.appendChild(scanAgain);
+      authEl.appendChild(document.createElement("br"));
+      // add network buttons
+      var networks = JSON.parse(this.responseText);
+      for (var i = 0; i < networks.length; i++) {
+        var ssid = networks[i].ssid;
+        if (ssid != "") {
+          var authtype = networks[i].authtype;
+          var btn = document.createElement("button");
+          btn.innerHTML = ssid;
+          btn.onclick = (function (ssid, authtype) {
+            return function () {
+              CreateWiFiPassEntry(ssid, authtype);
+            };
+          })(ssid, authtype);
+          authEl.appendChild(btn);
+        }
+      }
+    }
+  };
+  xhr.send();
+}
+
+function CreateWiFiPassEntry(ssid, authtype) {
+  console.log(ssid);
+  console.log(authtype);
+  authEl.innerHTML = "";
+  againButton = document.createElement("button");
+  againButton.innerHTML = "Scan Again";
+  againButton.onclick = function () {
+    ScanWifi();
+  };
+  authEl.appendChild;
+  statusDiv = document.createElement("div");
+  statusP.innerHTML = "Enter the password for " + ssid;
+  statusDiv.appendChild(statusP);
+  authEl.appendChild(statusDiv);
+  pinEntry = document.createElement("input");
+  pinEntry.type = "text";
+  pinEntry.id = "passEntry";
+  pinEntry.name = "passEntry";
+  pinEntry.placeholder = "Password";
+  button = document.createElement("button");
+  button.onclick = function () {
+    ConnectWifi(ssid, authtype);
+  };
+  button.innerHTML = "Connect to Wi-Fi";
+  authEl.appendChild(pinEntry);
+  authEl.appendChild(document.createElement("br"));
+  authEl.appendChild(button);
+  return;
+}
+
+function ConnectWifi(ssid, authtype) {
+  password = document.getElementById("passEntry").value;
+  authEl.innerHTML = "";
+  passP = document.createElement("p");
+  passP.innerHTML = "Connecting Vector to Wi-Fi...";
+  authEl.appendChild(passP);
+  fetch(
+    "/api-ble/connect_wifi?ssid=" +
+      ssid +
+      "&password=" +
+      password +
+      "&authType=" +
+      authtype
+  )
     .then((response) => response.text())
     .then((response) => {
       if (!response.includes("255")) {
         alert("Error connecting, likely incorrect password");
-        showWifiForm(ssid);
+        CreateWiFiPassEntry(ssid, authtype);
       } else {
-        whatToDo();
+        WhatToDo();
       }
-    }).catch(() => {
-      updateAuthel("Error connecting to Wi-Fi... Reiniting BLE then scanning...");
-      reInitBLE().then(() => scanRobots(true));
     });
 }
 
-function whatToDo() {
+function CheckFirmware() {
+  fetch("/api-ble/get_firmware")
+    .then((response) => response.text())
+    .then((response) => {
+      let splitFirmware = response.split("-");
+      console.log(splitFirmware);
+    });
+}
+
+function WhatToDo() {
   fetch("/api-ble/get_robot_status")
     .then((response) => response.text())
     .then((response) => {
-      switch (response) {
-        case "in_recovery_prod":
-          doOTA("http://anki2.ca:81/otas/Anki/prod/2.0.1.6086ep.ota");
-          break;
-        case "in_recovery_dev":
-          doOTA("http://ota.pvic.xyz/vic/latest/dev.ota");
-          break;
-        case "in_firmware_nonep":
-          showRecoveryInstructions();
-          break;
-        case "in_firmware_dev":
-          showDevSSHSetup();
-          break;
-        case "in_firmware_dev_ready":
-        case "in_firmware_ep":
-          showAuthButton();
-          break;
-        default:
-          showBLEError("Couldn't get the robot's status (" + response + ").");
+      if (response == "in_recovery_prod") {
+        DoOTA("local");
+      } else if (response == "in_recovery_dev") {
+        DoOTA("http://wpsetup.keriganc.com:81/1.6.0.3331.ota");
+      } else if (response == "in_firmware_nonep") {
+        authEl.innerHTML = "";
+        m1 = document.createElement("p");
+        m1.innerHTML = "1. Place Vector on the charger.";
+        m2 = document.createElement("p");
+        m2.innerHTML =
+          "2. Hold the button for 15 seconds. He will turn off - keep holding it until he turns back on.";
+        m3 = document.createElement("p");
+        m3.innerHTML = "3. Click 'Begin Scanning' and pair with your Vector.";
+        button = document.createElement("button");
+        button.innerHTML = "Begin Scanning";
+        button.onclick = function () {
+          ScanRobots(false);
+        };
+        authEl.appendChild(m1);
+        authEl.appendChild(m2);
+        authEl.appendChild(m3);
+        authEl.appendChild(button);
+        alert(
+          "Your bot is not on the correct firmware for wire-pod. Follow the directions to put him in recovery mode."
+        );
+      } else if (response == "in_firmware_dev") {
+        alert(
+          "Your bot is a dev robot. Make sure you have done the 'Configure an OSKR/dev-unlocked robot' section before authentication. If you did already, you can ignore this warning."
+        );
+        authEl.innerHTML = "";
+        button = document.createElement("button");
+        button.innerHTML = "AUTHENTICATE";
+        button.onclick = function () {
+          DoAuth();
+        };
+        authEl.appendChild(button);
+      } else if (response == "in_firmware_ep") {
+        authEl.innerHTML = "";
+        button = document.createElement("button");
+        button.innerHTML = "AUTHENTICATE";
+        button.onclick = function () {
+          DoAuth();
+        };
+        authEl.appendChild(button);
       }
-    }).catch(() => {
-      showBLEError("Couldn't get the robot's status.");
     });
 }
 
-function showRecoveryInstructions() {
-  authEl.innerHTML = `
-    <p>1. Place Vector on the charger.</p>
-    <p>2. Hold the button for 15 seconds. He will turn off - keep holding it until he turns back on.</p>
-    <p>3. Click 'Begin Scanning' and pair with your Vector.</p>
-    <button onclick="scanRobots(false)">Begin Scanning</button>
-  `;
-  alert("Your bot is not on the correct firmware for wire-pod. Follow the directions to put him in recovery mode.");
-}
-
-let devSSHIP = "";
-
-function showDevSSHSetup() {
-  updateAuthel("This is a dev robot, so wire-pod needs to set it up over SSH first.");
-  const go = document.createElement("button");
-  go.textContent = "Set up bot";
-  go.onclick = devSSHSetup;
-  const skip = document.createElement("button");
-  skip.className = "small-button";
-  skip.textContent = "Already set up, skip";
-  skip.onclick = showAuthButton;
-  authEl.appendChild(go);
-  authEl.appendChild(document.createElement("br"));
-  authEl.appendChild(skip);
-}
-
-function devSSHSetup() {
-  updateAuthel("Disconnecting BLE and starting SSH setup...");
-  fetch("/api-ble/dev_ssh_setup", { method: "POST" })
-    .then((response) => response.text())
-    .then((response) => {
-      if (!response.startsWith("running")) {
-        alert(response);
-        showDevSSHSetup();
-        return;
-      }
-      devSSHIP = response.slice("running".length).trim();
-      document.getElementById("disconnectButton").innerHTML = "";
-      pollDevSSHSetup();
-    }).catch(() => {
-      showBLEError("Error starting SSH setup.");
-    });
-}
-
-function showDevSSHKeyPrompt() {
-  updateAuthel("The default dev SSH key didn't work on this robot. Upload the robot's SSH key to continue.");
-  const keyInput = document.createElement("input");
-  keyInput.type = "file";
-  const go = document.createElement("button");
-  go.textContent = "Set up bot";
-  go.onclick = () => devSSHSetupWithKey(keyInput.files[0]);
-  authEl.appendChild(keyInput);
-  authEl.appendChild(document.createElement("br"));
-  authEl.appendChild(go);
-}
-
-function devSSHSetupWithKey(key) {
-  if (!key) {
-    alert("Select the robot's SSH key first.");
-    return;
-  }
-  updateAuthel("Starting SSH setup...");
-  const formData = new FormData();
-  formData.append("ip", devSSHIP);
-  formData.append("key", key);
-  fetch("/api-ssh/setup", { method: "POST", body: formData })
-    .then((response) => response.text())
-    .then((response) => {
-      if (!response.includes("running")) {
-        alert(response);
-        showDevSSHKeyPrompt();
-        return;
-      }
-      pollDevSSHSetup();
-    }).catch(() => {
-      showBLEError("Error starting SSH setup.");
-    });
-}
-
-function pollDevSSHSetup() {
-  const interval = setInterval(() => {
-    fetch("/api-ssh/get_setup_status")
-      .then((response) => response.text())
-      .then((response) => {
-        if (response.includes("done")) {
-          clearInterval(interval);
-          showRepairAfterSSH();
-        } else if (response.includes("ssh key rejected")) {
-          clearInterval(interval);
-          showDevSSHKeyPrompt();
-        } else if (response.includes("error")) {
-          clearInterval(interval);
-          let msg = response;
-          if (response.includes("no route to host") || response.includes("i/o timeout")) {
-            msg = "wire-pod couldn't reach the robot over SSH. Make sure it's on the same network as wire-pod.";
-          }
-          showBLEError("SSH setup failed: " + msg);
-        } else if (!response.includes("not running")) {
-          updateAuthel(response);
-        }
-      });
-  }, 1000);
-}
-
-function showRepairAfterSSH() {
-  authEl.innerHTML = `
-    <p>Phase 1 of setup completed successfully. Vector will restart into onboarding mode, and will <b>need to be paired again</b> to finish setup.</p>
-    <p>1. Wait for Vector's face to come back.</p>
-    <p>2. Double press the button. A key should appear on screen.</p>
-    <p>3. Click 'Begin Scanning' and pair with your Vector.</p>
-    <button onclick="updateAuthel('Starting Bluetooth...'); reInitBLE().then(() => scanRobots(false))">Begin Scanning</button>
-  `;
-}
-
-function showAuthButton() {
-  authEl.innerHTML = `<button onclick="doAuth()">AUTHENTICATE</button>`;
-}
-
-function doOTA(url) {
+function DoOTA(url) {
   updateAuthel("Starting OTA update...");
-  fetch("/api-ble/start_ota?url=" + encodeURIComponent(url))
+  fetch("/api-ble/start_ota?url=" + url)
     .then((response) => response.text())
     .then((response) => {
       if (response.includes("success")) {
         OTAUpdating = true;
-        const interval = setInterval(() => {
+        inte = setInterval(function () {
           fetch("/api-ble/get_ota_status")
-            .then((otaResponse) => otaResponse.text())
-            .then((otaResponse) => {
-              updateAuthel(otaResponse);
-              if (otaResponse.includes("complete")) {
-                alert("The OTA update is complete. When the bot reboots, follow the steps to re-pair the bot with wire-pod. wire-pod will then authenticate the robot and setup will be complete.");
-                OTAUpdating = false;
-                clearInterval(interval);
+            .then((otaresp) => otaresp.text())
+            .then((otaresp) => {
+              if (otaresp.includes("complete")) {
+                updateAuthel(otaresp);
                 checkBLECapability();
-              } else if (otaResponse.includes("Error")) {
+                alert(
+                  "The OTA update is complete. When the bot reboots, follow the steps to re-pair the bot with wire-pod. wire-pod will then authenticate the robot and setup will be complete."
+                );
                 OTAUpdating = false;
-                clearInterval(interval);
-                showBLEError(otaResponse);
-              } else if (otaResponse.includes("stopped") || !OTAUpdating) {
-                clearInterval(interval);
+                clearInterval(inte);
+              } else if (otaresp.includes("stopped")) {
+                OTAUpdating = false;
+                clearInterval(inte);
+              } else if (!OTAUpdating) {
+                clearInterval(inte);
+              } else {
+                updateAuthel(otaresp);
               }
-            }).catch(() => {});
+            });
         }, 2000);
       } else {
-        whatToDo();
+        WhatToDo();
       }
-    }).catch(() => {
-      showBLEError("Error starting the OTA update.");
     });
 }
 
 function updateAuthel(update) {
   authEl.innerHTML = "";
-  const p = document.createElement("p");
-  p.textContent = update;
-  authEl.appendChild(p);
+  authP = document.createElement("p");
+  authP.innerHTML = update;
+  authEl.appendChild(authP);
 }
 
-function doAuth() {
+function DoAuth() {
   updateAuthel("Authenticating your Vector...");
   fetch("/api-ble/do_auth")
     .then((response) => response.text())
     .then((response) => {
+      console.log(response);
       if (response.includes("error")) {
-        showAuthError();
+        updateAuthel(
+          "Authentication failure. Try again in ~15 seconds. If it happens again, check the troubleshooting guide:"
+        );
+        m2 = document.createElement("a");
+        m2.text = "https://github.com/kercre123/wire-pod/wiki/Troubleshooting";
+        m2.href =
+          "https://github.com/kercre123/wire-pod/wiki/Troubleshooting#error-logging-in-the-bot-is-likely-unable-to-communicate-with-your-wire-pod-instance";
+        m2.target = "_blank";
+        authEl.appendChild(document.createElement("br"));
+        authEl.appendChild(m2);
       } else {
-        doOnboard();
+        updateAuthel(
+          "Authentication was successful! How would you like to wake Vector up?"
+        );
+        wakeWithAnim = document.createElement("button");
+        wakeWithAnim.onclick = function () {
+          DoOnboard(true);
+        };
+        wakeWithAnim.innerHTML = "Wake with wake-up animation (recommended)";
+        wakeWithoutAnim = document.createElement("button");
+        wakeWithoutAnim.innerHTML =
+          "Wake immediately, without wake-up animation";
+        wakeWithoutAnim.onclick = function () {
+          DoOnboard(false);
+        };
+        authEl.appendChild(wakeWithAnim);
+        authEl.appendChild(document.createElement("br"));
+        authEl.appendChild(wakeWithoutAnim);
       }
-    }).catch(() => {
-      showAuthError();
     });
 }
 
-function showAuthError() {
-  updateAuthel("Authentication failure. Try again in ~15 seconds. If it happens again, check the troubleshooting guide:");
-  const troubleshootingLink = document.createElement("a");
-  troubleshootingLink.href = "https://github.com/kercre123/wire-pod/wiki/Troubleshooting#error-logging-in-the-bot-is-likely-unable-to-communicate-with-your-wire-pod-instance";
-  troubleshootingLink.target = "_blank";
-  troubleshootingLink.innerText = "https://github.com/kercre123/wire-pod/wiki/Troubleshooting";
-  authEl.appendChild(document.createElement("br"));
-  authEl.appendChild(troubleshootingLink);
-}
-
-function doOnboard() {
-  updateAuthel("Authentication was successful! Taking Vector out of onboarding mode...");
-  fetch("/api-ble/onboard?with_anim=false").then((response) => response.text()).then((response) => {
-    if (response.includes("error")) {
-      showBLEError("Vector was authenticated, but taking him out of onboarding mode failed: " + response);
-      return;
-    }
-    document.getElementById("disconnectButton").innerHTML = "";
-    updateAuthel("Vector is now fully set up! Use the Bot Settings tab to further configure your bot.");
-    const back = document.createElement("button");
-    back.className = "small-button";
-    back.textContent = "Set up another bot";
-    back.onclick = checkBLECapability;
-    authEl.appendChild(back);
-  }).catch(() => {
-    showBLEError("Vector was authenticated, but taking him out of onboarding mode failed.");
+function DoOnboard(wAnim) {
+  updateAuthel("Onboarding robot...");
+  fetch("/api-ble/onboard?with_anim=" + wAnim).then(() => {
+    fetch("/api-ble/disconnect");
+    updateAuthel(
+      "Vector is now fully set up! Use the Bot Settings tab to further configure your bot."
+    );
+    disconnectButtonDiv = document.getElementById("disconnectButton");
+    disconnectButtonDiv.innerHTML = "";
+    disconnectButton = document.createElement("button");
+    disconnectButton.onclick = function () {
+      checkBLECapability();
+    };
+    disconnectButton.innerHTML = "Return to pair instructions";
+    disconnectButtonDiv.appendChild(disconnectButton);
   });
 }
